@@ -1,0 +1,9 @@
+Req_ID,Variant,Feature
+REQ001,B4,Overcurrent Detection
+REQ002,B4,Overvoltage Detection
+REQ003,B4,LIN Wake-up
+REQ004,B4,UDS Read DID
+REQ005,B4,Temperature Monitoring
+REQ006,B4,USB Power Delivery
+REQ007,B4,Watchdog Supervision
+REQ008,B4,Fault Recovery
