@@ -1,0 +1,78 @@
+from pathlib import Path
+import pandas as pd
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from app.coverage import calculate_coverage
+from app.metrics import calculate_metrics
+from app.data_analyzer import analyze_coverage
+
+app = FastAPI(
+    title="Automotive AI Test Assistant",
+    version="1.0.0"
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+class CoverageRequest(BaseModel):
+    total: int
+    covered: int
+
+class MetricsRequest(BaseModel):
+    actual: list[float]
+    predicted: list[float]
+
+@app.get("/health")
+def health():
+    return {"status": "OK"}
+
+@app.get("/coverage")
+def get_coverage():
+
+    requirements = pd.read_csv(
+        ROOT / "data" / "requirements.csv"
+    )
+
+    test_cases = pd.read_csv(
+        ROOT / "data" / "test_cases.csv"
+    )
+
+    return analyze_coverage(
+        requirements,
+        test_cases
+    )
+
+@app.post("/coverage/calculate")
+def calculate(request: CoverageRequest):
+
+    try:
+        result = calculate_coverage(
+            request.total,
+            request.covered
+        )
+
+        return {
+            "total": request.total,
+            "covered": request.covered,
+            "coverage": result
+        }
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+@app.post("/metrics")
+def metrics(request: MetricsRequest):
+
+    try:
+        return calculate_metrics(
+            request.actual,
+            request.predicted
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
