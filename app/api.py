@@ -5,6 +5,9 @@ from pydantic import BaseModel
 from app.coverage import calculate_coverage
 from app.metrics import calculate_metrics
 from app.data_analyzer import analyze_coverage
+import openai
+from pydantic import Field
+from app.llm_client import generate_test_case
 
 app = FastAPI(
     title="Automotive AI Test Assistant",
@@ -20,6 +23,12 @@ class CoverageRequest(BaseModel):
 class MetricsRequest(BaseModel):
     actual: list[float]
     predicted: list[float]
+
+class TestCaseRequest(BaseModel):
+    requirement: str = Field(
+        min_length=1,
+        max_length=10000
+    )
 
 @app.get("/health")
 def health():
@@ -75,4 +84,42 @@ def metrics(request: MetricsRequest):
         raise HTTPException(
             status_code=400,
             detail=str(error)
+        )
+
+@app.post("/ai/generate-tests")
+def generate_tests(request: TestCaseRequest):
+
+    try:
+        return generate_test_case(
+            request.requirement
+        )
+
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid requirement"
+        )
+
+    except openai.RateLimitError:
+        raise HTTPException(
+            status_code=429,
+            detail="AI service limit exceeded"
+        )
+
+    except openai.APITimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail="AI service timeout"
+        )
+
+    except openai.APIError:
+        raise HTTPException(
+            status_code=502,
+            detail="AI service error"
+        )
+
+    except (RuntimeError, KeyError):
+        raise HTTPException(
+            status_code=503,
+            detail="AI service unavailable"
         )
