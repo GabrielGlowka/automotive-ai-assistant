@@ -8,6 +8,9 @@ from app.data_analyzer import analyze_coverage
 import openai
 from pydantic import Field
 from app.llm_client import generate_test_case
+from app.llm_client import (
+    generate_structured_test_case
+)
 
 app = FastAPI(
     title="Automotive AI Test Assistant",
@@ -25,6 +28,15 @@ class MetricsRequest(BaseModel):
     predicted: list[float]
 
 class TestCaseRequest(BaseModel):
+    requirement: str = Field(
+        min_length=1,
+        max_length=10000
+    )
+
+class StructuredTestRequest(BaseModel):
+    requirement_id: str = Field(
+        min_length=1
+    )
     requirement: str = Field(
         min_length=1,
         max_length=10000
@@ -110,6 +122,50 @@ def generate_tests(request: TestCaseRequest):
         raise HTTPException(
             status_code=504,
             detail="AI service timeout"
+        )
+
+    except openai.APIError:
+        raise HTTPException(
+            status_code=502,
+            detail="AI service error"
+        )
+
+    except (RuntimeError, KeyError):
+        raise HTTPException(
+            status_code=503,
+            detail="AI service unavailable"
+        )
+
+@app.post("/ai/generate-structured-test")
+def generate_structured_test(
+    request: StructuredTestRequest
+):
+
+    try:
+
+        result = generate_structured_test_case(
+            request.requirement_id,
+            request.requirement
+        )
+
+        return {
+            "status": "DRAFT",
+            "review_required": True,
+            "test_case": result.model_dump(
+                mode="json"
+            )
+        }
+
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail="Validation failed"
+        )
+
+    except openai.RateLimitError:
+        raise HTTPException(
+            status_code=429,
+            detail="AI service limit exceeded"
         )
 
     except openai.APIError:

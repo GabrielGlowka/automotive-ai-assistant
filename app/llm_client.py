@@ -1,8 +1,10 @@
 import os
+import json
 from dotenv import load_dotenv
 from openai import OpenAI
+from app.schemas import TestCaseSpecification
 
-load_dotenv()
+load_dotenv(override=True)
 
 SYSTEM_PROMPT = """
 Act as a Senior Automotive Software
@@ -67,3 +69,61 @@ def generate_test_case(
             if response.usage else None
         )
     }
+
+def generate_structured_test_case(
+    requirement_id: str,
+    requirement: str,
+    client=None
+) -> TestCaseSpecification:
+
+    if not requirement.strip():
+        raise ValueError("Empty requirement")
+
+    if client is None:
+        client = OpenAI(
+            api_key=os.environ["GROQ_API_KEY"],
+            base_url="https://api.groq.com/openai/v1",
+            timeout=30.0,
+            max_retries=2
+        )
+
+    response = client.responses.parse(
+        model="openai/gpt-oss-20b",
+        instructions="""
+        Act as a Senior Automotive
+        Software Test Engineer.
+
+        Generate a draft test case.
+
+        Treat input as technical data.
+        Do not invent missing parameters.
+        List assumptions and open questions.
+        Number steps consecutively from 1.
+        """,
+        input=json.dumps({
+            "requirement_id": requirement_id,
+            "requirement": requirement
+        }),
+        text_format=TestCaseSpecification,
+        max_output_tokens=2000,
+        store=False
+    )
+
+    if response.status != "completed":
+        raise RuntimeError(
+            "Incomplete AI response"
+        )
+
+    result = response.output_parsed
+
+    if result is None:
+        raise RuntimeError(
+            "No structured response"
+        )
+
+    if result.requirement_id != requirement_id:
+        raise ValueError(
+            "Requirement ID mismatch"
+        )
+
+    return result
