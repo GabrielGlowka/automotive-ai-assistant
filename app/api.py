@@ -8,9 +8,10 @@ from app.data_analyzer import analyze_coverage
 import openai
 from pydantic import Field
 from app.llm_client import generate_test_case
-from app.llm_client import (
-    generate_structured_test_case
-)
+from app.llm_client import generate_structured_test_case
+from ollama import ResponseError
+from pydantic import ValidationError
+from app.local_llm import generate_local_test_case
 
 app = FastAPI(
     title="Automotive AI Test Assistant",
@@ -178,4 +179,49 @@ def generate_structured_test(
         raise HTTPException(
             status_code=503,
             detail="AI service unavailable"
+        )
+
+@app.post("/ai/local/generate-test")
+def generate_local_test(
+    request: StructuredTestRequest
+):
+
+    try:
+
+        result = generate_local_test_case(
+            request.requirement_id,
+            request.requirement
+        )
+
+        return {
+            "provider": "ollama",
+            "status": "DRAFT",
+            "review_required": True,
+            "test_case": result.model_dump(
+                mode="json"
+            )
+        }
+
+    except ValidationError:
+        raise HTTPException(
+            status_code=502,
+            detail="Invalid model output"
+        )
+
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail="Validation failed"
+        )
+
+    except ResponseError:
+        raise HTTPException(
+            status_code=502,
+            detail="Ollama response error"
+        )
+
+    except ConnectionError:
+        raise HTTPException(
+            status_code=503,
+            detail="Ollama unavailable"
         )
